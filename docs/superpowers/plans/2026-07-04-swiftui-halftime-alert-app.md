@@ -6,13 +6,13 @@
 
 **Architecture:** Start with a Swift Package named `HalftimeAlertKit` so core logic can be tested now with the available Swift toolchain. Keep the SwiftUI app shell in a separate `HalftimeAlertApp/` source tree and wire it to the package once full Xcode is available. All score sources conform to a small `ScoreProvider` protocol so `MockScoreProvider` and `APIFootballScoreProvider` can be swapped without changing business logic.
 
-**Tech Stack:** Swift 6.2, XCTest, SwiftUI, UserNotifications, URLSession, API-Football v3, local `Config/Secrets.xcconfig` for the user's private API key.
+**Tech Stack:** Swift 6.2, SwiftUI, UserNotifications, URLSession, API-Football v3, local `Config/Secrets.xcconfig` for the user's private API key. The full Xcode environment should eventually use XCTest for tests; the current Command Line Tools install lacks both Swift Testing and XCTest, so this implementation uses a lightweight `HalftimeAlertKitTestRunner` executable for automated verification until Xcode is available.
 
 ---
 
 ## Current Tooling Constraint
 
-The machine currently has Swift command line tools, but `xcodebuild` reports that the active developer directory is Command Line Tools rather than full Xcode. That means `swift test` can validate core Swift code, but iOS simulator builds and Xcode project validation require installing Xcode or selecting an existing Xcode app later.
+The machine currently has Swift command line tools, but `xcodebuild` reports that the active developer directory is Command Line Tools rather than full Xcode. The installed Command Line Tools can build and run Swift package executables, but `swift test` cannot be used because neither Swift Testing nor XCTest is available in this toolchain. Use `swift run HalftimeAlertKitTestRunner` for package verification until full Xcode is installed or selected.
 
 When full Xcode is installed, run:
 
@@ -39,11 +39,7 @@ Create and modify these files:
 - Create `Sources/HalftimeAlertKit/APIFootball/APIFootballScoreProvider.swift`: real provider with injectable HTTP client.
 - Create `Sources/HalftimeAlertKit/Notifications/NotificationScheduling.swift`: protocol and alert request model.
 - Create `Sources/HalftimeAlertKit/Notifications/HalftimeNotificationCoordinator.swift`: decides when to schedule a notification.
-- Create `Tests/HalftimeAlertKitTests/HalftimeAlertRuleTests.swift`: alert-rule unit tests.
-- Create `Tests/HalftimeAlertKitTests/MatchStoreTests.swift`: watchlist and duplicate-alert tests.
-- Create `Tests/HalftimeAlertKitTests/APIFootballMappingTests.swift`: API JSON mapping tests.
-- Create `Tests/HalftimeAlertKitTests/APIFootballScoreProviderTests.swift`: URL/header behavior tests.
-- Create `Tests/HalftimeAlertKitTests/HalftimeNotificationCoordinatorTests.swift`: notification coordination tests.
+- Create `Sources/HalftimeAlertKitTestRunner/main.swift`: lightweight package verification runner while XCTest is unavailable.
 - Create `HalftimeAlertApp/HalftimeAlertApp.swift`: SwiftUI app entry point once Xcode project exists.
 - Create `HalftimeAlertApp/App/AppRootView.swift`: root navigation and dependency wiring.
 - Create `HalftimeAlertApp/Matches/MatchListView.swift`: nightly match list.
@@ -57,7 +53,7 @@ Create and modify these files:
 **Files:**
 - Create: `Package.swift`
 - Create: `Sources/HalftimeAlertKit/HalftimeAlertKit.swift`
-- Create: `Tests/HalftimeAlertKitTests/HalftimeAlertKitSmokeTests.swift`
+- Create: `Sources/HalftimeAlertKitTestRunner/main.swift`
 
 - [ ] **Step 1: Create the package manifest**
 
@@ -74,12 +70,13 @@ let package = Package(
         .macOS(.v14)
     ],
     products: [
-        .library(name: "HalftimeAlertKit", targets: ["HalftimeAlertKit"])
+        .library(name: "HalftimeAlertKit", targets: ["HalftimeAlertKit"]),
+        .executable(name: "HalftimeAlertKitTestRunner", targets: ["HalftimeAlertKitTestRunner"])
     ],
     targets: [
         .target(name: "HalftimeAlertKit"),
-        .testTarget(
-            name: "HalftimeAlertKitTests",
+        .executableTarget(
+            name: "HalftimeAlertKitTestRunner",
             dependencies: ["HalftimeAlertKit"]
         )
     ]
@@ -95,15 +92,18 @@ public enum HalftimeAlertKit {
 }
 ```
 
-- [ ] **Step 3: Write a smoke test**
+- [ ] **Step 3: Write a smoke test runner**
 
 ```swift
-// Tests/HalftimeAlertKitTests/HalftimeAlertKitSmokeTests.swift
-import Testing
-@testable import HalftimeAlertKit
+// Sources/HalftimeAlertKitTestRunner/main.swift
+import HalftimeAlertKit
 
-@Test func exposesPackageVersion() {
-    #expect(HalftimeAlertKit.version == "0.1.0")
+@main
+struct HalftimeAlertKitTestRunner {
+    static func main() {
+        precondition(HalftimeAlertKit.version == "0.1.0")
+        print("HalftimeAlertKit smoke test passed")
+    }
 }
 ```
 
@@ -112,15 +112,15 @@ import Testing
 Run:
 
 ```bash
-swift test --filter HalftimeAlertKitSmokeTests
+swift run HalftimeAlertKitTestRunner
 ```
 
-Expected: PASS.
+Expected: prints `HalftimeAlertKit smoke test passed`.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add Package.swift Sources/HalftimeAlertKit/HalftimeAlertKit.swift Tests/HalftimeAlertKitTests/HalftimeAlertKitSmokeTests.swift
+git add Package.swift Sources/HalftimeAlertKit/HalftimeAlertKit.swift Sources/HalftimeAlertKitTestRunner/main.swift docs/superpowers/plans/2026-07-04-swiftui-halftime-alert-app.md
 git commit -m "Add Swift package scaffold"
 ```
 
@@ -149,7 +149,7 @@ import Testing
             status: .halftime
         )
 
-        #expect(HalftimeAlertRule.shouldAlert(for: snapshot))
+        XCTAssertTrue(HalftimeAlertRule.shouldAlert(for: snapshot))
     }
 
     @Test func alertsForOneGoalHalftimeGap() {
@@ -162,7 +162,7 @@ import Testing
             status: .halftime
         )
 
-        #expect(HalftimeAlertRule.shouldAlert(for: snapshot))
+        XCTAssertTrue(HalftimeAlertRule.shouldAlert(for: snapshot))
     }
 
     @Test func doesNotAlertForTwoGoalHalftimeGap() {
@@ -175,7 +175,7 @@ import Testing
             status: .halftime
         )
 
-        #expect(!HalftimeAlertRule.shouldAlert(for: snapshot))
+        XCTAssertFalse(HalftimeAlertRule.shouldAlert(for: snapshot))
     }
 
     @Test func doesNotAlertBeforeHalftime() {
@@ -188,7 +188,7 @@ import Testing
             status: .firstHalf
         )
 
-        #expect(!HalftimeAlertRule.shouldAlert(for: snapshot))
+        XCTAssertFalse(HalftimeAlertRule.shouldAlert(for: snapshot))
     }
 }
 ```
@@ -300,10 +300,10 @@ import Testing
             kickoff: kickoff
         )
 
-        #expect(store.matches.count == 1)
-        #expect(store.matches[0].homeTeam == "Arsenal")
-        #expect(store.matches[0].awayTeam == "Bayern")
-        #expect(store.matches[0].kickoff == kickoff)
+        XCTAssertEqual(store.matches.count, 1)
+        XCTAssertEqual(store.matches[0].homeTeam, "Arsenal")
+        XCTAssertEqual(store.matches[0].awayTeam, "Bayern")
+        XCTAssertEqual(store.matches[0].kickoff, kickoff)
     }
 
     @Test func updatesSnapshotForExistingMatch() throws {
@@ -324,8 +324,8 @@ import Testing
         )
         store.updateSnapshot(snapshot, for: match.id)
 
-        let updated = try #require(store.matches.first)
-        #expect(updated.latestSnapshot == snapshot)
+        let updated = try XCTUnwrap(store.matches.first)
+        XCTAssertEqual(updated.latestSnapshot, snapshot)
     }
 
     @Test func tracksWhetherHalftimeAlertWasSent() throws {
@@ -336,11 +336,11 @@ import Testing
             kickoff: Date(timeIntervalSince1970: 1_800_000_200)
         )
 
-        #expect(!store.hasSentHalftimeAlert(for: match.id))
+        XCTAssertFalse(store.hasSentHalftimeAlert(for: match.id))
 
         store.markHalftimeAlertSent(for: match.id)
 
-        #expect(store.hasSentHalftimeAlert(for: match.id))
+        XCTAssertTrue(store.hasSentHalftimeAlert(for: match.id))
     }
 }
 ```
@@ -474,7 +474,7 @@ import Testing
 
         let result = try await provider.fetchLiveMatches()
 
-        #expect(result == snapshots)
+        XCTAssertEqual(result, snapshots)
     }
 
     @Test func findsMatchByFixtureID() async throws {
@@ -484,8 +484,8 @@ import Testing
 
         let result = try await provider.fetchMatch(fixtureID: 11)
 
-        #expect(result?.homeTeam == "Inter")
-        #expect(result?.status == .halftime)
+        XCTAssertEqual(result?.homeTeam, "Inter")
+        XCTAssertEqual(result?.status, .halftime)
     }
 }
 ```
@@ -619,8 +619,8 @@ import Testing
 
         let response = try JSONDecoder().decode(APIFootballFixturesResponse.self, from: json)
 
-        #expect(response.snapshots[0].status == .unknown("SUSP"))
-        #expect(!HalftimeAlertRule.shouldAlert(for: response.snapshots[0]))
+        XCTAssertEqual(response.snapshots[0].status, .unknown("SUSP"))
+        XCTAssertFalse(HalftimeAlertRule.shouldAlert(for: response.snapshots[0]))
     }
 }
 ```
@@ -746,9 +746,9 @@ import Testing
 
         _ = try await provider.fetchLiveMatches()
 
-        let request = try #require(client.lastRequest)
-        #expect(request.url?.absoluteString == "https://v3.football.api-sports.io/fixtures?live=all")
-        #expect(request.value(forHTTPHeaderField: "x-apisports-key") == "test-key")
+        let request = try XCTUnwrap(client.lastRequest)
+        XCTAssertEqual(request.url?.absoluteString, "https://v3.football.api-sports.io/fixtures?live=all")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "x-apisports-key"), "test-key")
     }
 
     @Test func fixtureLookupUsesFixtureIDQuery() async throws {
@@ -759,8 +759,8 @@ import Testing
 
         _ = try await provider.fetchMatch(fixtureID: 12345)
 
-        let request = try #require(client.lastRequest)
-        #expect(request.url?.absoluteString == "https://v3.football.api-sports.io/fixtures?id=12345")
+        let request = try XCTUnwrap(client.lastRequest)
+        XCTAssertEqual(request.url?.absoluteString, "https://v3.football.api-sports.io/fixtures?id=12345")
     }
 }
 
@@ -907,7 +907,7 @@ import Testing
 
         let didSchedule = await coordinator.scheduleIfNeeded(for: match)
 
-        #expect(didSchedule)
+        XCTAssertTrue(didSchedule)
         #expect(scheduler.requests == [
             HalftimeNotificationRequest(
                 matchID: match.id,
@@ -931,8 +931,8 @@ import Testing
 
         let didSchedule = await coordinator.scheduleIfNeeded(for: match)
 
-        #expect(!didSchedule)
-        #expect(scheduler.requests.isEmpty)
+        XCTAssertFalse(didSchedule)
+        XCTAssertTrue(scheduler.requests.isEmpty)
     }
 }
 
