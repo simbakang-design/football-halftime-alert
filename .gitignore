@@ -1,0 +1,13 @@
+.DS_Store
+
+# Local API keys and private machine configuration.
+Config/Secrets.xcconfig
+
+# Brainstorming companion drafts generated during planning.
+.superpowers/
+
+# Xcode user state and build outputs.
+*.xcuserstate
+xcuserdata/
+DerivedData/
+build/
