@@ -6,6 +6,9 @@ Config/Secrets.xcconfig
 # Brainstorming companion drafts generated during planning.
 .superpowers/
 
+# Local git worktrees for isolated feature work.
+.worktrees/
+
 # Xcode user state and build outputs.
 *.xcuserstate
 xcuserdata/
