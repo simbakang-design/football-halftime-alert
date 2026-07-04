@@ -53,20 +53,31 @@ public final class APIFootballScoreProvider: @unchecked Sendable, ScoreProvider 
     }
 
     public func searchFixtures(localDate: Date, teamQuery: String = "") async throws -> [APIFootballFixtureSummary] {
-        let utcDates = utcDateStringsCoveringLocalDay(localDate)
+        let queries = dateQueriesCoveringLocalDay(localDate)
         var fixturesByID: [Int: APIFootballFixtureSummary] = [:]
+        var lastError: Error?
 
-        for utcDate in utcDates {
-            let envelope = try await request(path: "/fixtures", queryItems: [
-                URLQueryItem(name: "date", value: utcDate)
-            ])
+        for query in queries {
+            do {
+                let envelope = try await request(path: "/fixtures", queryItems: [
+                    URLQueryItem(name: "date", value: query.dateString),
+                    URLQueryItem(name: "timezone", value: query.timeZoneIdentifier)
+                ])
 
-            for response in envelope.response {
-                let summary = response.summary
-                if Calendar.current.isDate(summary.kickoffTime, inSameDayAs: localDate) {
-                    fixturesByID[summary.id] = summary
+                for response in envelope.response {
+                    let summary = response.summary
+                    if Calendar.current.isDate(summary.kickoffTime, inSameDayAs: localDate) {
+                        fixturesByID[summary.id] = summary
+                    }
                 }
+            } catch {
+                lastError = error
+                continue
             }
+        }
+
+        if fixturesByID.isEmpty, let lastError {
+            throw lastError
         }
 
         let trimmedQuery = teamQuery.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -115,20 +126,47 @@ public final class APIFootballScoreProvider: @unchecked Sendable, ScoreProvider 
         return envelope
     }
 
-    private func utcDateStringsCoveringLocalDay(_ date: Date) -> [String] {
+    private func dateQueriesCoveringLocalDay(_ date: Date) -> [APIFootballDateQuery] {
+        let calendar = Calendar.current
+        let startOfLocalDay = calendar.startOfDay(for: date)
+        let endOfLocalDay = calendar.date(byAdding: DateComponents(day: 1, second: -1), to: startOfLocalDay) ?? startOfLocalDay
+
+        let timeZoneIdentifiers = [
+            TimeZone.current.identifier,
+            "UTC",
+            "Europe/London",
+            "Europe/Berlin",
+            "America/Mexico_City",
+            "America/New_York",
+            "America/Los_Angeles"
+        ]
+
+        var queries: [APIFootballDateQuery] = []
+        for timeZoneIdentifier in timeZoneIdentifiers {
+            queries.append(dateQuery(for: startOfLocalDay, timeZoneIdentifier: timeZoneIdentifier))
+            queries.append(dateQuery(for: endOfLocalDay, timeZoneIdentifier: timeZoneIdentifier))
+        }
+
+        var seen = Set<APIFootballDateQuery>()
+        return queries.filter { seen.insert($0).inserted }
+    }
+
+    private func dateQuery(for date: Date, timeZoneIdentifier: String) -> APIFootballDateQuery {
+        let timeZone = TimeZone(identifier: timeZoneIdentifier) ?? .current
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.timeZone = timeZone
         formatter.dateFormat = "yyyy-MM-dd"
 
-        let calendar = Calendar.current
-        let start = calendar.startOfDay(for: date)
-        let end = calendar.date(byAdding: DateComponents(day: 1, second: -1), to: start) ?? start
-
-        return Set([
-            formatter.string(from: start),
-            formatter.string(from: end)
-        ]).sorted()
+        return APIFootballDateQuery(
+            dateString: formatter.string(from: date),
+            timeZoneIdentifier: timeZone.identifier
+        )
     }
+}
+
+private struct APIFootballDateQuery: Hashable {
+    let dateString: String
+    let timeZoneIdentifier: String
 }
