@@ -20,6 +20,9 @@ struct MatchListView: View {
 
                         HStack(spacing: 8) {
                             Label(match.status.chineseName, systemImage: iconName(for: match))
+                            if match.fixtureID != nil {
+                                Label("真实比分", systemImage: "network")
+                            }
                             Text(decisionLabel(for: match))
                         }
                         .font(.caption)

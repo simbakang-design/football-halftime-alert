@@ -13,7 +13,9 @@ struct HalftimeAlertMacApp: App {
         .commands {
             CommandGroup(after: .newItem) {
                 Button("检查半场提醒") {
-                    store.checkAllMatches()
+                    Task {
+                        await store.checkAllMatches()
+                    }
                 }
                 .keyboardShortcut("r", modifiers: [.command])
             }

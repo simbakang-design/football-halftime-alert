@@ -3,6 +3,7 @@ import SwiftUI
 struct ContentView: View {
     @ObservedObject var store: MatchMonitorStore
     @State private var isAddingMatch = false
+    @State private var isSearchingFixtures = false
     @State private var isShowingSettings = false
 
     var body: some View {
@@ -25,7 +26,15 @@ struct ContentView: View {
                 }
 
                 Button {
-                    store.checkAllMatches()
+                    isSearchingFixtures = true
+                } label: {
+                    Label("搜索真实比赛", systemImage: "magnifyingglass")
+                }
+
+                Button {
+                    Task {
+                        await store.checkAllMatches()
+                    }
                 } label: {
                     Label("检查", systemImage: "bell.badge")
                 }
@@ -39,6 +48,9 @@ struct ContentView: View {
         }
         .sheet(isPresented: $isAddingMatch) {
             AddMatchView(store: store)
+        }
+        .sheet(isPresented: $isSearchingFixtures) {
+            FixtureSearchView(store: store)
         }
         .sheet(isPresented: $isShowingSettings) {
             SettingsView()

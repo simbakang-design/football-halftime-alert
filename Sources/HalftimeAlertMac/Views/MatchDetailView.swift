@@ -16,8 +16,16 @@ struct MatchDetailView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(match.title)
                             .font(.title2.weight(.semibold))
-                        Text(match.kickoffTime, style: .time)
-                            .foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(match.kickoffTime.formatted(date: .abbreviated, time: .shortened))
+                            if let leagueName = match.leagueName {
+                                Text(leagueName)
+                            }
+                            if match.fixtureID != nil {
+                                Text("时间已转换为 Mac 当前时区：\(TimeZone.current.identifier)")
+                            }
+                        }
+                        .foregroundStyle(.secondary)
                     }
                     Spacer()
                     Text(match.scoreline)
@@ -60,7 +68,9 @@ struct MatchDetailView: View {
                     .foregroundStyle(.secondary)
 
                 Button {
-                    store.checkMatch(match.id)
+                    Task {
+                        await store.checkMatch(match.id)
+                    }
                 } label: {
                     Label("立即检查这场", systemImage: "play.circle")
                 }

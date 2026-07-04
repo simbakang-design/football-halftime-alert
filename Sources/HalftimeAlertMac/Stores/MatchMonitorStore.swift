@@ -8,9 +8,11 @@ final class MatchMonitorStore: ObservableObject {
     @Published var lastSystemMessage = "本地 MVP 已就绪"
 
     let notifier: DesktopNotifier
+    private let apiProvider: APIFootballScoreProvider?
 
     init(notifier: DesktopNotifier) {
         self.notifier = notifier
+        self.apiProvider = Self.makeAPIProvider()
         self.matches = Self.seedMatches
         self.selectedMatchID = matches.first?.id
         notifier.refreshAuthorizationStatus()
@@ -32,6 +34,28 @@ final class MatchMonitorStore: ObservableObject {
         lastSystemMessage = "已添加 \(match.title)"
     }
 
+    func trackFixture(_ fixture: APIFootballFixtureSummary) {
+        if let existing = matches.first(where: { $0.fixtureID == fixture.id }) {
+            selectedMatchID = existing.id
+            lastSystemMessage = "这场比赛已经在追踪列表中"
+            return
+        }
+
+        let match = LocalMatch(
+            fixtureID: fixture.id,
+            leagueName: fixture.leagueName,
+            homeTeam: fixture.homeTeam,
+            awayTeam: fixture.awayTeam,
+            kickoffTime: fixture.kickoffTime,
+            homeGoals: fixture.homeGoals ?? 0,
+            awayGoals: fixture.awayGoals ?? 0,
+            status: fixture.status
+        )
+        matches.insert(match, at: 0)
+        selectedMatchID = match.id
+        lastSystemMessage = "正在追踪 \(match.title)"
+    }
+
     func updateScore(for matchID: LocalMatch.ID, homeGoals: Int, awayGoals: Int) {
         mutate(matchID) { match in
             match.homeGoals = max(0, homeGoals)
@@ -48,26 +72,29 @@ final class MatchMonitorStore: ObservableObject {
         }
     }
 
-    func checkAllMatches() {
+    func checkAllMatches() async {
         for id in matches.map(\.id) {
-            checkMatch(id)
+            await checkMatch(id)
         }
     }
 
-    func checkMatch(_ matchID: LocalMatch.ID) {
+    func checkMatch(_ matchID: LocalMatch.ID) async {
         guard let index = matches.firstIndex(where: { $0.id == matchID }) else { return }
-        matches[index].lastCheckedAt = Date()
+        await refreshMatchIfPossible(at: index)
+
+        guard let refreshedIndex = matches.firstIndex(where: { $0.id == matchID }) else { return }
+        matches[refreshedIndex].lastCheckedAt = Date()
 
         let decision = HalftimeAlertRule.evaluate(
-            matches[index].snapshot,
-            alreadyAlerted: matches[index].hasAlertedAtHalftime
+            matches[refreshedIndex].snapshot,
+            alreadyAlerted: matches[refreshedIndex].hasAlertedAtHalftime
         )
 
         if decision.shouldAlert {
-            matches[index].hasAlertedAtHalftime = true
+            matches[refreshedIndex].hasAlertedAtHalftime = true
             notifier.notify(
-                title: "中场值得起床：\(matches[index].scoreline)",
-                body: "\(matches[index].title) 半场差距不超过 1 球。"
+                title: "中场值得起床：\(matches[refreshedIndex].scoreline)",
+                body: "\(matches[refreshedIndex].title) 半场差距不超过 1 球。"
             )
         }
 
@@ -82,6 +109,37 @@ final class MatchMonitorStore: ObservableObject {
         guard let index = matches.firstIndex(where: { $0.id == matchID }) else { return }
         update(&matches[index])
         matches[index].lastCheckedAt = Date()
+    }
+
+    private func refreshMatchIfPossible(at index: Int) async {
+        guard let fixtureID = matches[index].fixtureID else {
+            return
+        }
+
+        guard let apiProvider else {
+            lastSystemMessage = "未检测到 API key，保留手动比分"
+            return
+        }
+
+        do {
+            let snapshot = try await apiProvider.snapshot(for: fixtureID)
+            matches[index].homeGoals = snapshot.homeGoals
+            matches[index].awayGoals = snapshot.awayGoals
+            matches[index].status = snapshot.status
+            matches[index].lastCheckedAt = Date()
+        } catch {
+            lastSystemMessage = "刷新真实比分失败：\(error.localizedDescription)"
+        }
+    }
+
+    private static func makeAPIProvider() -> APIFootballScoreProvider? {
+        guard let key = ProcessInfo.processInfo.environment["API_FOOTBALL_KEY"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+            !key.isEmpty
+        else {
+            return nil
+        }
+        return APIFootballScoreProvider(apiKey: key)
     }
 
     private static var seedMatches: [LocalMatch] {

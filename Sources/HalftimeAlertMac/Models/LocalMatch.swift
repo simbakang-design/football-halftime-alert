@@ -4,6 +4,7 @@ import HalftimeAlertKit
 struct LocalMatch: Identifiable, Equatable {
     let id: UUID
     var fixtureID: Int?
+    var leagueName: String?
     var homeTeam: String
     var awayTeam: String
     var kickoffTime: Date
@@ -16,6 +17,7 @@ struct LocalMatch: Identifiable, Equatable {
     init(
         id: UUID = UUID(),
         fixtureID: Int? = nil,
+        leagueName: String? = nil,
         homeTeam: String,
         awayTeam: String,
         kickoffTime: Date,
@@ -27,6 +29,7 @@ struct LocalMatch: Identifiable, Equatable {
     ) {
         self.id = id
         self.fixtureID = fixtureID
+        self.leagueName = leagueName
         self.homeTeam = homeTeam
         self.awayTeam = awayTeam
         self.kickoffTime = kickoffTime
