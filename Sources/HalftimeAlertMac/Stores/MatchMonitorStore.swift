@@ -1,0 +1,115 @@
+import Foundation
+import HalftimeAlertKit
+
+@MainActor
+final class MatchMonitorStore: ObservableObject {
+    @Published var matches: [LocalMatch]
+    @Published var selectedMatchID: LocalMatch.ID?
+    @Published var lastSystemMessage = "本地 MVP 已就绪"
+
+    let notifier: DesktopNotifier
+
+    init(notifier: DesktopNotifier) {
+        self.notifier = notifier
+        self.matches = Self.seedMatches
+        self.selectedMatchID = matches.first?.id
+        notifier.refreshAuthorizationStatus()
+    }
+
+    var selectedMatch: LocalMatch? {
+        guard let selectedMatchID else { return nil }
+        return matches.first { $0.id == selectedMatchID }
+    }
+
+    func addMatch(homeTeam: String, awayTeam: String, kickoffTime: Date) {
+        let match = LocalMatch(
+            homeTeam: homeTeam.trimmingCharacters(in: .whitespacesAndNewlines),
+            awayTeam: awayTeam.trimmingCharacters(in: .whitespacesAndNewlines),
+            kickoffTime: kickoffTime
+        )
+        matches.insert(match, at: 0)
+        selectedMatchID = match.id
+        lastSystemMessage = "已添加 \(match.title)"
+    }
+
+    func updateScore(for matchID: LocalMatch.ID, homeGoals: Int, awayGoals: Int) {
+        mutate(matchID) { match in
+            match.homeGoals = max(0, homeGoals)
+            match.awayGoals = max(0, awayGoals)
+        }
+    }
+
+    func updateStatus(for matchID: LocalMatch.ID, status: MatchStatus) {
+        mutate(matchID) { match in
+            if match.status != .halftime && status == .halftime {
+                match.hasAlertedAtHalftime = false
+            }
+            match.status = status
+        }
+    }
+
+    func checkAllMatches() {
+        for id in matches.map(\.id) {
+            checkMatch(id)
+        }
+    }
+
+    func checkMatch(_ matchID: LocalMatch.ID) {
+        guard let index = matches.firstIndex(where: { $0.id == matchID }) else { return }
+        matches[index].lastCheckedAt = Date()
+
+        let decision = HalftimeAlertRule.evaluate(
+            matches[index].snapshot,
+            alreadyAlerted: matches[index].hasAlertedAtHalftime
+        )
+
+        if decision.shouldAlert {
+            matches[index].hasAlertedAtHalftime = true
+            notifier.notify(
+                title: "中场值得起床：\(matches[index].scoreline)",
+                body: "\(matches[index].title) 半场差距不超过 1 球。"
+            )
+        }
+
+        lastSystemMessage = decision.reason
+    }
+
+    func decision(for match: LocalMatch) -> HalftimeAlertDecision {
+        HalftimeAlertRule.evaluate(match.snapshot, alreadyAlerted: match.hasAlertedAtHalftime)
+    }
+
+    private func mutate(_ matchID: LocalMatch.ID, update: (inout LocalMatch) -> Void) {
+        guard let index = matches.firstIndex(where: { $0.id == matchID }) else { return }
+        update(&matches[index])
+        matches[index].lastCheckedAt = Date()
+    }
+
+    private static var seedMatches: [LocalMatch] {
+        [
+            LocalMatch(
+                homeTeam: "Arsenal",
+                awayTeam: "Bayern",
+                kickoffTime: Date().addingTimeInterval(1_800),
+                homeGoals: 1,
+                awayGoals: 1,
+                status: .halftime
+            ),
+            LocalMatch(
+                homeTeam: "Inter",
+                awayTeam: "PSG",
+                kickoffTime: Date().addingTimeInterval(3_600),
+                homeGoals: 2,
+                awayGoals: 0,
+                status: .halftime
+            ),
+            LocalMatch(
+                homeTeam: "Man City",
+                awayTeam: "Real Madrid",
+                kickoffTime: Date().addingTimeInterval(5_400),
+                homeGoals: 0,
+                awayGoals: 0,
+                status: .firstHalf
+            )
+        ]
+    }
+}
