@@ -12,13 +12,10 @@ struct FixtureSearchView: View {
     @State private var message = "选择你的本机日期，输入英文球队关键词会更准确。"
 
     private var provider: APIFootballScoreProvider? {
-        guard let key = ProcessInfo.processInfo.environment["API_FOOTBALL_KEY"]?
-            .trimmingCharacters(in: .whitespacesAndNewlines),
-            !key.isEmpty
-        else {
+        guard let resolution = APIKeyResolver.resolve() else {
             return nil
         }
-        return APIFootballScoreProvider(apiKey: key)
+        return APIFootballScoreProvider(apiKey: resolution.key)
     }
 
     var body: some View {
@@ -47,7 +44,7 @@ struct FixtureSearchView: View {
                     .disabled(isSearching || provider == nil)
 
                     if provider == nil {
-                        Text("未检测到 API key。请确认 Config/Secrets.xcconfig 中已经配置 API_FOOTBALL_KEY，并从脚本启动 app。")
+                        Text("未检测到 API key。请确认 Config/Secrets.xcconfig 中已经配置 API_FOOTBALL_KEY。")
                             .font(.footnote)
                             .foregroundStyle(.orange)
                     }

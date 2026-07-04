@@ -133,13 +133,10 @@ final class MatchMonitorStore: ObservableObject {
     }
 
     private static func makeAPIProvider() -> APIFootballScoreProvider? {
-        guard let key = ProcessInfo.processInfo.environment["API_FOOTBALL_KEY"]?
-            .trimmingCharacters(in: .whitespacesAndNewlines),
-            !key.isEmpty
-        else {
+        guard let resolution = APIKeyResolver.resolve() else {
             return nil
         }
-        return APIFootballScoreProvider(apiKey: key)
+        return APIFootballScoreProvider(apiKey: resolution.key)
     }
 
     private static var seedMatches: [LocalMatch] {

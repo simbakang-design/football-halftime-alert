@@ -28,6 +28,8 @@ if [[ -f "$SECRET_FILE" ]]; then
   export API_FOOTBALL_KEY
 fi
 
+export HALFTIME_ALERT_PROJECT_ROOT="$ROOT_DIR"
+
 pkill -x "$APP_NAME" >/dev/null 2>&1 || true
 
 swift build --product "$APP_NAME"
