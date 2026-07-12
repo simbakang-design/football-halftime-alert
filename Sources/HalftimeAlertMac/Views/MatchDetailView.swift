@@ -76,6 +76,14 @@ struct MatchDetailView: View {
                 }
                 .buttonStyle(.borderedProminent)
             }
+
+            Section {
+                Button(role: .destructive) {
+                    store.removeMatch(match.id)
+                } label: {
+                    Label("取消追踪这场", systemImage: "trash")
+                }
+            }
         }
         .formStyle(.grouped)
         .padding(.horizontal, 18)

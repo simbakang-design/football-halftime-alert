@@ -56,6 +56,20 @@ final class MatchMonitorStore: ObservableObject {
         lastSystemMessage = "正在追踪 \(match.title)"
     }
 
+    func removeMatch(_ matchID: LocalMatch.ID) {
+        guard let index = matches.firstIndex(where: { $0.id == matchID }) else { return }
+        let removedTitle = matches[index].title
+        matches.remove(at: index)
+        selectedMatchID = matches.first?.id
+        lastSystemMessage = "已取消追踪 \(removedTitle)"
+    }
+
+    func clearAllMatches() {
+        matches.removeAll()
+        selectedMatchID = nil
+        lastSystemMessage = "已清空所有追踪比赛"
+    }
+
     func updateScore(for matchID: LocalMatch.ID, homeGoals: Int, awayGoals: Int) {
         mutate(matchID) { match in
             match.homeGoals = max(0, homeGoals)
@@ -140,31 +154,6 @@ final class MatchMonitorStore: ObservableObject {
     }
 
     private static var seedMatches: [LocalMatch] {
-        [
-            LocalMatch(
-                homeTeam: "Arsenal",
-                awayTeam: "Bayern",
-                kickoffTime: Date().addingTimeInterval(1_800),
-                homeGoals: 1,
-                awayGoals: 1,
-                status: .halftime
-            ),
-            LocalMatch(
-                homeTeam: "Inter",
-                awayTeam: "PSG",
-                kickoffTime: Date().addingTimeInterval(3_600),
-                homeGoals: 2,
-                awayGoals: 0,
-                status: .halftime
-            ),
-            LocalMatch(
-                homeTeam: "Man City",
-                awayTeam: "Real Madrid",
-                kickoffTime: Date().addingTimeInterval(5_400),
-                homeGoals: 0,
-                awayGoals: 0,
-                status: .firstHalf
-            )
-        ]
+        []
     }
 }

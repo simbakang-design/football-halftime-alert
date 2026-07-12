@@ -38,6 +38,14 @@ struct ContentView: View {
                 } label: {
                     Label("检查", systemImage: "bell.badge")
                 }
+                .disabled(store.matches.isEmpty)
+
+                Button(role: .destructive) {
+                    store.clearAllMatches()
+                } label: {
+                    Label("清空追踪", systemImage: "trash")
+                }
+                .disabled(store.matches.isEmpty)
 
                 Button {
                     isShowingSettings = true
