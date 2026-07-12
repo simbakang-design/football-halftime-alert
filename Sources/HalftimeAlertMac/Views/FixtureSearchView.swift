@@ -6,10 +6,11 @@ struct FixtureSearchView: View {
     @ObservedObject var store: MatchMonitorStore
 
     @State private var searchDate = Date()
+    @State private var dayRadius = 2
     @State private var teamQuery = ""
     @State private var results: [APIFootballFixtureSummary] = []
     @State private var isSearching = false
-    @State private var message = "选择你的本机日期，输入英文球队关键词会更准确。"
+    @State private var message = "输入球队名称和大致日期，app 会列出前后范围内所有候选比赛。"
 
     private var provider: APIFootballScoreProvider? {
         guard let resolution = APIKeyResolver.resolve() else {
@@ -22,8 +23,15 @@ struct FixtureSearchView: View {
         VStack(spacing: 0) {
             Form {
                 Section("搜索真实比赛") {
-                    DatePicker("比赛日期", selection: $searchDate, displayedComponents: .date)
-                    TextField("球队关键词，例如 Arsenal 或 Real Madrid", text: $teamQuery)
+                    TextField("球队关键词，例如 France Spain", text: $teamQuery)
+                    DatePicker("大致日期", selection: $searchDate, displayedComponents: .date)
+                    Picker("搜索范围", selection: $dayRadius) {
+                        Text("当天").tag(0)
+                        Text("前后 1 天").tag(1)
+                        Text("前后 2 天").tag(2)
+                        Text("前后 3 天").tag(3)
+                    }
+                    .pickerStyle(.segmented)
                     HStack {
                         Text("显示时区")
                         Spacer()
@@ -55,7 +63,7 @@ struct FixtureSearchView: View {
                 }
             }
             .formStyle(.grouped)
-            .frame(height: 220)
+            .frame(height: 270)
 
             List(results) { fixture in
                 HStack(alignment: .center, spacing: 12) {
@@ -107,11 +115,34 @@ struct FixtureSearchView: View {
         defer { isSearching = false }
 
         do {
-            results = try await provider.searchFixtures(localDate: searchDate, teamQuery: teamQuery)
-            message = results.isEmpty ? "没有找到匹配比赛。" : "找到 \(results.count) 场，时间已按 Mac 当前时区显示。"
+            let searchResult = try await provider.searchFixtures(
+                aroundLocalDate: searchDate,
+                dayRadius: dayRadius,
+                teamQuery: teamQuery
+            )
+            results = searchResult.fixtures
+            message = messageText(
+                count: results.count,
+                diagnostics: searchResult.diagnostics
+            )
         } catch {
             results = []
             message = "搜索失败：\(error.localizedDescription)"
         }
+    }
+
+    private func messageText(count: Int, diagnostics: [String]) -> String {
+        let summary = count == 0
+            ? "没有找到候选比赛。"
+            : "找到 \(count) 场候选比赛，时间已按 Mac 当前时区显示。"
+        let visibleDiagnostics = diagnostics
+            .filter { !$0.isEmpty }
+            .prefix(2)
+            .joined(separator: " ")
+
+        guard !visibleDiagnostics.isEmpty else {
+            return summary
+        }
+        return "\(summary) 提示：\(visibleDiagnostics)"
     }
 }

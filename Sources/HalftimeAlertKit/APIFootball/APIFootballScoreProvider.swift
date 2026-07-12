@@ -53,9 +53,53 @@ public final class APIFootballScoreProvider: @unchecked Sendable, ScoreProvider 
     }
 
     public func searchFixtures(localDate: Date, teamQuery: String = "") async throws -> [APIFootballFixtureSummary] {
+        try await searchFixturesWithDiagnostics(localDate: localDate, teamQuery: teamQuery).fixtures
+    }
+
+    public func searchFixtures(
+        aroundLocalDate localDate: Date,
+        dayRadius: Int,
+        teamQuery: String = ""
+    ) async throws -> APIFootballFixtureSearchResult {
+        let safeRadius = max(0, min(dayRadius, 7))
+        let calendar = Calendar.current
+        var fixturesByID: [Int: APIFootballFixtureSummary] = [:]
+        var diagnostics: [String] = []
+        var lastError: Error?
+
+        for offset in (-safeRadius)...safeRadius {
+            guard let date = calendar.date(byAdding: .day, value: offset, to: localDate) else {
+                continue
+            }
+
+            do {
+                let result = try await searchFixturesWithDiagnostics(localDate: date, teamQuery: teamQuery)
+                for fixture in result.fixtures {
+                    fixturesByID[fixture.id] = fixture
+                }
+                diagnostics.append(contentsOf: result.diagnostics)
+            } catch {
+                lastError = error
+                diagnostics.append(error.localizedDescription)
+            }
+        }
+
+        let fixtures = fixturesByID.values.sorted { $0.kickoffTime < $1.kickoffTime }
+        if fixtures.isEmpty, let lastError {
+            throw lastError
+        }
+
+        return APIFootballFixtureSearchResult(
+            fixtures: fixtures,
+            diagnostics: Array(Set(diagnostics)).sorted()
+        )
+    }
+
+    public func searchFixturesWithDiagnostics(localDate: Date, teamQuery: String = "") async throws -> APIFootballFixtureSearchResult {
         let queries = dateQueriesCoveringLocalDay(localDate)
         var fixturesByID: [Int: APIFootballFixtureSummary] = [:]
         var lastError: Error?
+        var diagnostics: [String] = []
 
         for query in queries {
             do {
@@ -72,6 +116,7 @@ public final class APIFootballScoreProvider: @unchecked Sendable, ScoreProvider 
                 }
             } catch {
                 lastError = error
+                diagnostics.append(error.localizedDescription)
                 continue
             }
         }
@@ -85,7 +130,7 @@ public final class APIFootballScoreProvider: @unchecked Sendable, ScoreProvider 
             .split(whereSeparator: { $0.isWhitespace || $0 == "," || $0 == "/" })
             .map(String.init)
 
-        return fixturesByID.values
+        let fixtures = fixturesByID.values
             .filter { fixture in
                 guard !queryTerms.isEmpty else { return true }
                 let searchableText = [
@@ -97,6 +142,11 @@ public final class APIFootballScoreProvider: @unchecked Sendable, ScoreProvider 
                 return queryTerms.allSatisfy { searchableText.localizedCaseInsensitiveContains($0) }
             }
             .sorted { $0.kickoffTime < $1.kickoffTime }
+
+        return APIFootballFixtureSearchResult(
+            fixtures: fixtures,
+            diagnostics: Array(Set(diagnostics)).sorted()
+        )
     }
 
     private func request(path: String, queryItems: [URLQueryItem]) async throws -> APIFootballEnvelope {
@@ -176,4 +226,14 @@ public final class APIFootballScoreProvider: @unchecked Sendable, ScoreProvider 
 private struct APIFootballDateQuery: Hashable {
     let dateString: String
     let timeZoneIdentifier: String
+}
+
+public struct APIFootballFixtureSearchResult: Equatable, Sendable {
+    public let fixtures: [APIFootballFixtureSummary]
+    public let diagnostics: [String]
+
+    public init(fixtures: [APIFootballFixtureSummary], diagnostics: [String]) {
+        self.fixtures = fixtures
+        self.diagnostics = diagnostics
+    }
 }

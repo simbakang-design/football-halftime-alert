@@ -7,6 +7,7 @@ struct MatchVerificationView: View {
     let match: LocalMatch
 
     @State private var searchDate: Date
+    @State private var dayRadius = 1
     @State private var teamQuery: String
     @State private var results: [APIFootballFixtureSummary] = []
     @State private var isSearching = false
@@ -41,6 +42,13 @@ struct MatchVerificationView: View {
                 Section("核对条件") {
                     DatePicker("本机日期", selection: $searchDate, displayedComponents: .date)
                     TextField("球队关键词", text: $teamQuery)
+                    Picker("搜索范围", selection: $dayRadius) {
+                        Text("当天").tag(0)
+                        Text("前后 1 天").tag(1)
+                        Text("前后 2 天").tag(2)
+                        Text("前后 3 天").tag(3)
+                    }
+                    .pickerStyle(.segmented)
                     HStack {
                         Button {
                             Task {
@@ -70,7 +78,7 @@ struct MatchVerificationView: View {
                 }
             }
             .formStyle(.grouped)
-            .frame(height: 300)
+            .frame(height: 350)
 
             List(results) { fixture in
                 HStack(alignment: .center, spacing: 14) {
@@ -124,12 +132,35 @@ struct MatchVerificationView: View {
         defer { isSearching = false }
 
         do {
-            results = try await provider.searchFixtures(localDate: searchDate, teamQuery: teamQuery)
-            message = results.isEmpty ? "没有找到候选比赛。英文队名通常更容易匹配。" : "找到 \(results.count) 个候选；请重点看队名、赛事和时间差。"
+            let searchResult = try await provider.searchFixtures(
+                aroundLocalDate: searchDate,
+                dayRadius: dayRadius,
+                teamQuery: teamQuery
+            )
+            results = searchResult.fixtures
+            message = messageText(
+                count: results.count,
+                diagnostics: searchResult.diagnostics
+            )
         } catch {
             results = []
             message = "核对失败：\(error.localizedDescription)"
         }
+    }
+
+    private func messageText(count: Int, diagnostics: [String]) -> String {
+        let summary = count == 0
+            ? "没有找到候选比赛。英文队名通常更容易匹配。"
+            : "找到 \(count) 个候选；请重点看队名、赛事和时间差。"
+        let visibleDiagnostics = diagnostics
+            .filter { !$0.isEmpty }
+            .prefix(2)
+            .joined(separator: " ")
+
+        guard !visibleDiagnostics.isEmpty else {
+            return summary
+        }
+        return "\(summary) 提示：\(visibleDiagnostics)"
     }
 
     private func timeDifferenceText(for fixture: APIFootballFixtureSummary) -> String {
