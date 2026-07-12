@@ -56,6 +56,22 @@ final class MatchMonitorStore: ObservableObject {
         lastSystemMessage = "正在追踪 \(match.title)"
     }
 
+    func linkMatch(_ matchID: LocalMatch.ID, to fixture: APIFootballFixtureSummary) {
+        mutate(matchID) { match in
+            match.fixtureID = fixture.id
+            match.leagueName = fixture.leagueName
+            match.homeTeam = fixture.homeTeam
+            match.awayTeam = fixture.awayTeam
+            match.kickoffTime = fixture.kickoffTime
+            match.homeGoals = fixture.homeGoals ?? 0
+            match.awayGoals = fixture.awayGoals ?? 0
+            match.status = fixture.status
+            match.hasAlertedAtHalftime = false
+        }
+        selectedMatchID = matchID
+        lastSystemMessage = "已关联真实比赛：\(fixture.title)"
+    }
+
     func removeMatch(_ matchID: LocalMatch.ID) {
         guard let index = matches.firstIndex(where: { $0.id == matchID }) else { return }
         let removedTitle = matches[index].title

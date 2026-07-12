@@ -81,13 +81,20 @@ public final class APIFootballScoreProvider: @unchecked Sendable, ScoreProvider 
         }
 
         let trimmedQuery = teamQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let queryTerms = trimmedQuery
+            .split(whereSeparator: { $0.isWhitespace || $0 == "," || $0 == "/" })
+            .map(String.init)
+
         return fixturesByID.values
             .filter { fixture in
-                guard !trimmedQuery.isEmpty else { return true }
-                return fixture.homeTeam.localizedCaseInsensitiveContains(trimmedQuery)
-                    || fixture.awayTeam.localizedCaseInsensitiveContains(trimmedQuery)
-                    || fixture.leagueName.localizedCaseInsensitiveContains(trimmedQuery)
-                    || fixture.countryName.localizedCaseInsensitiveContains(trimmedQuery)
+                guard !queryTerms.isEmpty else { return true }
+                let searchableText = [
+                    fixture.homeTeam,
+                    fixture.awayTeam,
+                    fixture.leagueName,
+                    fixture.countryName
+                ].joined(separator: " ")
+                return queryTerms.allSatisfy { searchableText.localizedCaseInsensitiveContains($0) }
             }
             .sorted { $0.kickoffTime < $1.kickoffTime }
     }

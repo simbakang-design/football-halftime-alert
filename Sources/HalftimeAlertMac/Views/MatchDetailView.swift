@@ -4,6 +4,7 @@ import SwiftUI
 struct MatchDetailView: View {
     @ObservedObject var store: MatchMonitorStore
     let match: LocalMatch
+    @State private var isVerifyingMatch = false
 
     private var decision: HalftimeAlertDecision {
         store.decision(for: match)
@@ -56,6 +57,24 @@ struct MatchDetailView: View {
                 .pickerStyle(.segmented)
             }
 
+            Section("信息核对") {
+                LabeledContent("真实比赛") {
+                    if let fixtureID = match.fixtureID {
+                        Label("已关联 #\(fixtureID)", systemImage: "checkmark.seal.fill")
+                            .foregroundStyle(.green)
+                    } else {
+                        Label("未关联", systemImage: "questionmark.circle")
+                            .foregroundStyle(.orange)
+                    }
+                }
+
+                Button {
+                    isVerifyingMatch = true
+                } label: {
+                    Label("验证比赛信息", systemImage: "checkmark.magnifyingglass")
+                }
+            }
+
             Section("半场判断") {
                 Label(
                     decision.shouldAlert ? "满足提醒条件" : "暂不提醒",
@@ -88,6 +107,9 @@ struct MatchDetailView: View {
         .formStyle(.grouped)
         .padding(.horizontal, 18)
         .navigationTitle("比赛详情")
+        .sheet(isPresented: $isVerifyingMatch) {
+            MatchVerificationView(store: store, match: match)
+        }
     }
 
     private func scoreBinding(home: Bool) -> Binding<Int> {
